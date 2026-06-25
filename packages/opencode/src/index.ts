@@ -28,6 +28,7 @@ import { SessionCommand } from "./cli/cmd/session"
 import { DbCommand } from "./cli/cmd/db"
 import { errorMessage } from "./util/error"
 import { PluginCommand } from "./cli/cmd/plug"
+import { ProfileCommand } from "./cli/cmd/profile"
 import { Heap } from "./cli/heap"
 
 const args = hideBin(process.argv)
@@ -63,11 +64,33 @@ const cli = yargs(args)
     describe: "run without external plugins",
     type: "boolean",
   })
+  .option("profile", {
+    alias: "p",
+    describe: "use a named profile with isolated config, sessions, skills, and plugins",
+    type: "string",
+  })
   .middleware(async (opts) => {
     if (opts.printLogs) process.env.OPENCODE_PRINT_LOGS = "1"
     if (opts.logLevel) process.env.OPENCODE_LOG_LEVEL = opts.logLevel
     if (opts.pure) {
       process.env.OPENCODE_PURE = "1"
+    }
+    if (opts.profile) {
+      process.env.OPENCODE_PROFILE = opts.profile
+    }
+    if (process.env.OPENCODE_PROFILE) {
+      // Ensure profile directories exist before any layer (database, config, etc.) reads them.
+      const { Global } = await import("@opencode-ai/core/global")
+      Global.refresh()
+      const { mkdir } = await import("fs/promises")
+      await Promise.all([
+        mkdir(Global.Path.data, { recursive: true }),
+        mkdir(Global.Path.config, { recursive: true }),
+        mkdir(Global.Path.state, { recursive: true }),
+        mkdir(Global.Path.tmp, { recursive: true }),
+        mkdir(Global.Path.log, { recursive: true }),
+        mkdir(Global.Path.repos, { recursive: true }),
+      ])
     }
 
     Heap.start()
@@ -100,6 +123,7 @@ const cli = yargs(args)
   .command(PrCommand)
   .command(SessionCommand)
   .command(PluginCommand)
+  .command(ProfileCommand)
   .command(DbCommand)
   .fail((msg, err) => {
     if (

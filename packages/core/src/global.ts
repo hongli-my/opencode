@@ -6,31 +6,55 @@ import { Context, Effect, Layer } from "effect"
 import { Flock } from "./util/flock"
 import { Flag } from "./flag/flag"
 import { makeGlobalNode } from "./effect/app-node"
+import { LayerNode } from "./effect/layer-node"
+import { Profile } from "./profile"
 
 const app = "opencode"
-const data = path.join(xdgData!, app)
-const cache = path.join(xdgCache!, app)
-const config = path.join(xdgConfig!, app)
-const state = path.join(xdgState!, app)
-const tmp = path.join(os.tmpdir(), app)
+const baseData = path.join(xdgData!, app)
+const baseCache = path.join(xdgCache!, app)
+const baseConfig = path.join(xdgConfig!, app)
+const baseState = path.join(xdgState!, app)
+const baseTmp = path.join(os.tmpdir(), app)
 
-const paths = {
-  get home() {
-    return process.env.OPENCODE_TEST_HOME ?? os.homedir()
-  },
-  data,
-  bin: path.join(cache, "bin"),
-  log: path.join(data, "log"),
-  repos: path.join(data, "repos"),
-  cache,
-  config,
-  state,
-  tmp,
+export type Paths = {
+  home: string
+  data: string
+  bin: string
+  log: string
+  repos: string
+  cache: string
+  config: string
+  state: string
+  tmp: string
+}
+
+function computePaths(): Paths {
+  return {
+    home: process.env.OPENCODE_TEST_HOME ?? os.homedir(),
+    data: Profile.wrap(baseData),
+    // bin holds shared tool binaries (ripgrep, etc.) — not profile-scoped.
+    bin: path.join(baseCache, "bin"),
+    log: path.join(Profile.wrap(baseData), "log"),
+    repos: path.join(Profile.wrap(baseData), "repos"),
+    cache: Profile.wrap(baseCache),
+    config: Profile.wrap(baseConfig),
+    state: Profile.wrap(baseState),
+    tmp: Profile.wrap(baseTmp),
+  }
+}
+
+const paths: Paths = computePaths()
+
+// Recompute all paths from the current environment. Called after the CLI
+// middleware sets OPENCODE_PROFILE so that data/config/state shift into the
+// profile subdirectories before any layer reads them.
+export function refresh() {
+  Object.assign(paths, computePaths())
 }
 
 export const Path = paths
 
-Flock.setGlobal({ state })
+Flock.setGlobal({ get state() { return paths.state } })
 
 await Promise.all([
   fs.mkdir(Path.data, { recursive: true }),
