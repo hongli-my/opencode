@@ -8,27 +8,57 @@ import { Context, Effect, Layer } from "effect"
 import { roots } from "#global-roots"
 import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
+import { Profile } from "./profile.js"
 
 const app = "opencode"
-const { data, cache, config, state, tmp } = roots(app)
 
-const paths = {
-  get home() {
-    return process.env.OPENCODE_TEST_HOME ?? os.homedir()
-  },
-  data,
-  bin: path.join(cache, "bin"),
-  log: path.join(data, "log"),
-  repos: path.join(data, "repos"),
-  cache,
-  config,
-  state,
-  tmp,
+// Unprofiled roots. Profiles are applied on top of these in computePaths().
+export const base = roots(app)
+
+export type Paths = {
+  home: string
+  data: string
+  bin: string
+  log: string
+  repos: string
+  cache: string
+  config: string
+  state: string
+  tmp: string
+}
+
+function computePaths(): Paths {
+  const data = Profile.wrap(base.data)
+  return {
+    home: process.env.OPENCODE_TEST_HOME ?? os.homedir(),
+    data,
+    // bin holds shared tool binaries (ripgrep, etc.) and is not profile-scoped.
+    bin: path.join(base.cache, "bin"),
+    log: path.join(data, "log"),
+    repos: path.join(data, "repos"),
+    cache: Profile.wrap(base.cache),
+    config: Profile.wrap(base.config),
+    state: Profile.wrap(base.state),
+    tmp: Profile.wrap(base.tmp),
+  }
+}
+
+const paths: Paths = computePaths()
+
+// Recompute every path from the current environment. The CLI calls this after
+// resolving `--profile` so data/config/state/cache/tmp move into profiles/<name>/
+// before any layer reads them.
+export function refresh() {
+  Object.assign(paths, computePaths())
 }
 
 export const Path = paths
 
-Flock.setGlobal({ state })
+Flock.setGlobal({
+  get state() {
+    return paths.state
+  },
+})
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Global") {}
 

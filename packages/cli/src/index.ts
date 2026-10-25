@@ -11,6 +11,7 @@ import { Updater } from "./services/updater"
 import { OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_LOCAL, OPENCODE_VERSION } from "./version"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
+import { Profile } from "@opencode/util/profile"
 import { AppProcess } from "@opencode/util/process"
 import { Config } from "./config"
 import { Npm } from "@opencode/util/npm"
@@ -31,6 +32,61 @@ const noProxy = [
 
 process.env.NO_PROXY = noProxy
 process.env.no_proxy = noProxy
+
+// `--profile` has to be resolved before any service layer is built, because Global paths are
+// derived from it. Consume the tokens here so the command parser never sees them.
+const profile = readProfile(process.argv)
+if (profile !== undefined) {
+  process.env.OPENCODE_PROFILE = profile
+  if (Profile.name() !== profile) {
+    process.stderr.write(`Invalid profile name: "${profile}". Must not contain path separators or "..".\n`)
+    process.exit(1)
+  }
+}
+// Covers both `--profile` and a pre-set OPENCODE_PROFILE, and is a no-op when neither applies.
+if (process.env.OPENCODE_PROFILE !== undefined) Global.refresh()
+
+function readProfile(argv: string[]) {
+  let found = false
+  let result: string | undefined
+  const kept: string[] = []
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index]
+    if (index < 2) {
+      kept.push(arg)
+      continue
+    }
+    if (arg === "--profile" || arg === "-p") {
+      found = true
+      result = argv[++index]
+      continue
+    }
+    if (arg.startsWith("--profile=")) {
+      found = true
+      result = arg.slice("--profile=".length)
+      continue
+    }
+    if (arg.startsWith("-p=")) {
+      found = true
+      result = arg.slice("-p=".length)
+      continue
+    }
+    // Attached form, e.g. `-pslim`.
+    if (arg.startsWith("-p") && !arg.startsWith("--")) {
+      found = true
+      result = arg.slice(2)
+      continue
+    }
+    kept.push(arg)
+  }
+  if (!found) return undefined
+  argv.splice(0, argv.length, ...kept)
+  if (!result) {
+    process.stderr.write(`--profile requires a name\n`)
+    process.exit(1)
+  }
+  return result
+}
 
 ensurePluginRuntime()
 
@@ -109,6 +165,12 @@ const Handlers = Runtime.handlers(Commands, {
     unset: () => import("./commands/handlers/service/unset"),
   },
   serve: () => import("./commands/handlers/serve"),
+  profile: {
+    list: () => import("./commands/handlers/profile/list"),
+    create: () => import("./commands/handlers/profile/create"),
+    delete: () => import("./commands/handlers/profile/delete"),
+    show: () => import("./commands/handlers/profile/show"),
+  },
 })
 
 Effect.gen(function* () {

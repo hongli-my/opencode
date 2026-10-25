@@ -345,6 +345,40 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         }),
       ],
     }),
+    Spec.make("profile", {
+      description: "Manage profiles (isolated config, sessions, skills, plugins)",
+      commands: [
+        Spec.make("list", {
+          description: "List all profiles",
+        }),
+        Spec.make("create", {
+          description: "Create a new profile with isolated config, data, and state directories",
+          params: {
+            name: Argument.String("name").pipe(Argument.withDescription("Profile name")),
+          },
+        }),
+        Spec.make("delete", {
+          description: "Delete a profile and all its data (config, sessions, state)",
+          params: {
+            name: Argument.String("name").pipe(Argument.withDescription("Profile name")),
+            force: Flag.Boolean("force").pipe(
+              Flag.withAlias("f"),
+              Flag.withDescription("Skip confirmation prompt"),
+              Flag.withDefault(false),
+            ),
+          },
+        }),
+        Spec.make("show", {
+          description: "Show profile details and resolved paths",
+          params: {
+            name: Argument.String("name").pipe(
+              Argument.withDescription("Profile name (defaults to the active profile)"),
+              Argument.optional,
+            ),
+          },
+        }),
+      ],
+    }),
     Spec.make("models", {
       description: "List all available models",
       globalFlags: ServerFlags,

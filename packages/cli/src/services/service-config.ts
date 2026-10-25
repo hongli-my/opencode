@@ -1,6 +1,7 @@
 import { Global } from "@opencode/util/global"
 import { OPENCODE_CHANNEL, OPENCODE_VERSION } from "../version"
 import { Hash } from "@opencode/util/hash"
+import { Profile } from "@opencode/util/profile"
 import { Service } from "@opencode/client/effect/service"
 import { Effect, FileSystem, Option, Schedule, Schema } from "effect"
 import { randomBytes } from "crypto"
@@ -54,6 +55,9 @@ export function defaultPort(channel = OPENCODE_CHANNEL, platform = process.platf
 }
 
 function channelPort(channel: string) {
+  // Every profile runs its own background service, so the port must be profile-specific too.
+  const profile = Profile.name()
+  if (profile) return 10_000 + (Number.parseInt(Hash.fast(`${channel}:${profile}`).slice(0, 8), 16) % 50_000)
   if (channel === "latest" || channel === "dev" || channel === "beta" || channel === "next") return 0xc0de
   if (channel === "local") return 0xc0df
   return 10_000 + (Number.parseInt(Hash.fast(channel).slice(0, 8), 16) % 50_000)
